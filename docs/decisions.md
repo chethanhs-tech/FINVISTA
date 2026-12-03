@@ -213,3 +213,44 @@ config/         — categories.json, merchant_rules.json
 
 **Reason:** Gives users a portable copy of their filtered data. Internal DB fields (fingerprints, IDs) are not useful to end users and should not be exported.
 
+
+
+---
+
+## DEC-024: BUG-001 Fix — Add is_manual_override to DDL + migration
+**Date:** Stage 1 (December 2026)  
+**Decision:** Add `is_manual_override INTEGER NOT NULL DEFAULT 0` to `_DDL_TRANSACTIONS` DDL string in `database.py`. Add a migration block in `initialize_database()` that runs `PRAGMA table_info` and issues `ALTER TABLE ... ADD COLUMN` only if the column is absent.
+
+**Reason:** Column was previously added only via ALTER TABLE in `manual_correction.py`, which is only called by Page 3. Fresh deployments crashed on any query referencing the column before Page 3 was visited. The migration block preserves backward compatibility with existing databases.
+
+---
+
+## DEC-025: BUG-002 Audit — FK enforcement is application-correct
+**Date:** Stage 1 (December 2026)  
+**Decision:** No code change required. All DB connections go through `get_connection()` which sets `PRAGMA foreign_keys = ON`. Add docstring warning that raw `sqlite3.connect()` must never be used outside `get_connection()`.
+
+**Reason:** Full audit of all pages and modules confirmed zero raw connection calls. BUG-002 was a documentation classification issue, not a code bug.
+
+---
+
+## DEC-026: BUG-003 Fix — Atomic deletion including category_corrections
+**Date:** Stage 1 (December 2026)  
+**Decision:** Add `DELETE FROM category_corrections WHERE user_id=?` before `DELETE FROM transactions` in Page 7's deletion flow. Wrap all four DELETEs in a single `with conn:` block.
+
+**Reason:** FK constraint on `category_corrections(transaction_id)` → `transactions(transaction_id)` causes IntegrityError when transactions are deleted with existing corrections. Atomic `with conn:` block ensures either all or none of the records are deleted.
+
+---
+
+## DEC-027: BUG-004 Fix — Recurring flag scoped to subscription-tier transactions only
+**Date:** Stage 1 (December 2026)  
+**Decision:** For each recurring merchant, set `is_recurring=1` only on the minimum-amount transaction per calendar month (the subscription-charge proxy), not on all transactions from that merchant.
+
+**Reason:** Merchants like Domino's are detected as recurring (appear every month) but generate 2–3 variable-amount orders per month. Flagging all orders as `is_recurring=1` excluded large individual orders from anomaly detection. The minimum-amount transaction is the best proxy for the expected subscription charge (consistent with `median_amount`). Pure subscription merchants (1 txn/month) are unaffected — their only transaction per month is both the minimum and the subscription charge.
+
+---
+
+## DEC-028: BUG-005 Fix — apply_categories_to_db respects is_manual_override
+**Date:** Stage 1 (December 2026)  
+**Decision:** Change the skip condition in `apply_categories_to_db()` from `category_id IS NOT NULL` to `is_manual_override = 1`.
+
+**Reason:** The original condition skipped all pre-categorized rows regardless of whether they were manually set. This prevented rule updates from propagating to existing auto-assigned transactions. The correct behavior: only user-set corrections (is_manual_override=1) are immutable; all auto-assigned rows should be re-evaluated when rules change.

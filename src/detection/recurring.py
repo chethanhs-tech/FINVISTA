@@ -183,6 +183,27 @@ def detect_recurring(conn, user_id: str) -> list:
         seen_merchants.add(merchant)
 
     # --- Persist to DB ---
+    # BUG-004 fix: is_recurring=1 should only be set on the subscription-tier
+    # transaction for each billing period — not on every transaction from that
+    # merchant.
+    #
+    # Problem with the original approach: a merchant like Domino's appears every
+    # month (recurring by the Tier-1 monthly-bucket rule) but generates multiple
+    # individual food orders per month with highly variable amounts.  Flagging ALL
+    # of those orders as is_recurring=1 causes anomaly detection to skip them from
+    # the global IQR pass, hiding genuinely unusual large orders.
+    #
+    # Correct approach: for each recurring merchant, identify the ONE transaction
+    # per billing period that most represents the subscription charge (the minimum-
+    # amount transaction per month — consistent with the subscription-price proxy
+    # used in the detection algorithm).  Only those representative transactions
+    # receive is_recurring=1.  This keeps the anomaly exclusion scoped to the
+    # expected regular charge amount.
+    #
+    # Edge case: when occurrence_count == total_txns (one transaction per month,
+    # e.g. Netflix, Rent, SIP), every transaction is the subscription charge —
+    # behaviour is identical to the original.
+
     with conn:
         conn.execute("DELETE FROM recurring_payments WHERE user_id = ?", (user_id,))
         for rec in detected:
@@ -197,13 +218,45 @@ def detect_recurring(conn, user_id: str) -> list:
                     rec["occurrence_count"], rec["last_date"], rec["detection_note"],
                 ),
             )
+
+        # First clear all existing recurring flags for this user
+        conn.execute(
+            "UPDATE transactions SET is_recurring = 0 WHERE user_id = ?", (user_id,)
+        )
+
         if detected:
-            merchant_names = [r["merchant_name"] for r in detected]
-            placeholders = ",".join("?" * len(merchant_names))
-            conn.execute(
-                f"UPDATE transactions SET is_recurring = 1 WHERE user_id = ? AND merchant_name IN ({placeholders})",
-                [user_id] + merchant_names,
-            )
+            # For each recurring merchant, flag only the minimum-amount transaction
+            # per calendar month (the subscription-charge proxy).  For pure-
+            # subscription merchants (1 txn/month) this selects the only txn.
+            for rec in detected:
+                merchant = rec["merchant_name"]
+                # Find the transaction_id of the minimum-amount txn in each month
+                rows = conn.execute(
+                    """SELECT transaction_id, amount,
+                              strftime('%Y-%m', transaction_date) AS month
+                       FROM transactions
+                       WHERE user_id = ? AND merchant_name = ?
+                         AND transaction_type = 'debit'
+                       ORDER BY month, amount ASC""",
+                    (user_id, merchant),
+                ).fetchall()
+
+                # Pick the lowest-amount txn per month (subscription proxy)
+                seen_months: set = set()
+                subscription_txn_ids = []
+                for r in rows:
+                    m = r[2]
+                    if m not in seen_months:
+                        seen_months.add(m)
+                        subscription_txn_ids.append(r[0])
+
+                if subscription_txn_ids:
+                    placeholders = ",".join("?" * len(subscription_txn_ids))
+                    conn.execute(
+                        f"UPDATE transactions SET is_recurring = 1 "
+                        f"WHERE transaction_id IN ({placeholders})",
+                        subscription_txn_ids,
+                    )
 
     logger.info("Recurring detection: user=%s found %d recurring merchants", user_id, len(detected))
     return detected

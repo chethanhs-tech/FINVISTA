@@ -88,7 +88,8 @@ CREATE TABLE IF NOT EXISTS transactions (
     is_recurring        INTEGER NOT NULL DEFAULT 0,
     is_anomaly          INTEGER NOT NULL DEFAULT 0,
     source_fingerprint  TEXT NOT NULL UNIQUE,
-    created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    is_manual_override  INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -180,7 +181,14 @@ _SEED_CATEGORIES = [
 # ---------------------------------------------------------------------------
 
 def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
-    """Return a SQLite connection with foreign-key enforcement enabled."""
+    """Return a SQLite connection with foreign-key enforcement and WAL mode enabled.
+
+    IMPORTANT — always use this function (or initialize_database) to open the
+    database.  Never call sqlite3.connect() directly from application or page code:
+    the sqlite3 module defaults to foreign_keys=OFF which would silently bypass FK
+    constraints.  This function is the single authoritative connection factory for
+    the entire application.
+    """
     path = db_path or DB_PATH
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -196,6 +204,12 @@ def initialize_database(db_path: Optional[Path] = None) -> sqlite3.Connection:
     Create all tables, indexes and seed data if they don't already exist.
     Safe to call multiple times — uses CREATE IF NOT EXISTS throughout.
     Returns the open connection.
+
+    Migration notes
+    ---------------
+    - is_manual_override was added to _DDL_TRANSACTIONS in Stage 1 bugfix.
+      Existing databases that pre-date this change receive it via ALTER TABLE
+      below, so backward compatibility is maintained without data loss.
     """
     conn = get_connection(db_path)
     with conn:
@@ -222,6 +236,21 @@ def initialize_database(db_path: Optional[Path] = None) -> sqlite3.Connection:
                 "INSERT OR IGNORE INTO categories(name, category_type, description) VALUES (?,?,?)",
                 (name, ctype, desc),
             )
+
+        # --- Backward-compatibility migration (BUG-001 fix) ---
+        # is_manual_override was originally added via ALTER TABLE in
+        # manual_correction.ensure_correction_schema().  It is now part of
+        # the canonical DDL above, but existing databases created before this
+        # fix will not have the column.  Add it here if missing so that every
+        # connection path works without visiting a specific page first.
+        existing_cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(transactions)").fetchall()
+        }
+        if "is_manual_override" not in existing_cols:
+            conn.execute(
+                "ALTER TABLE transactions ADD COLUMN is_manual_override INTEGER NOT NULL DEFAULT 0"
+            )
+            logger.info("Migration: added is_manual_override column to transactions table.")
 
     logger.info("Database initialized at %s", db_path or DB_PATH)
     return conn

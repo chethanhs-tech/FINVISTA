@@ -70,7 +70,7 @@ def insert_user(conn, user_id: str):
 
 
 def insert_txn(conn, user_id, desc, amount, txn_type="debit", cat_id=None,
-               is_recurring=0, fp_suffix=""):
+               is_recurring=0, fp_suffix="", is_manual_override=0):
     import hashlib, time
     fp = hashlib.sha256(f"{user_id}{desc}{amount}{fp_suffix}{time.time()}".encode()).hexdigest()
     with conn:
@@ -78,9 +78,11 @@ def insert_txn(conn, user_id, desc, amount, txn_type="debit", cat_id=None,
             """INSERT INTO transactions
                (user_id, transaction_date, description_raw, description_clean,
                 amount, currency, transaction_type, category_id, source_fingerprint,
-                is_recurring, is_anomaly, payment_method, transaction_status)
-               VALUES (?,date('now'),?,?,?,?,?,?,?,?,0,?,?)""",
-            (user_id, desc, desc, amount, "INR", txn_type, cat_id, fp, is_recurring, "UPI", "completed"),
+                is_recurring, is_anomaly, payment_method, transaction_status,
+                is_manual_override)
+               VALUES (?,date('now'),?,?,?,?,?,?,?,?,0,?,?,?)""",
+            (user_id, desc, desc, amount, "INR", txn_type, cat_id, fp,
+             is_recurring, "UPI", "completed", is_manual_override),
         )
     return cur.lastrowid
 
@@ -584,14 +586,48 @@ class TestApplyCategoriesToDB:
         assert cat_map["SALARY CREDIT"] == "Salary & Income"
         conn.close()
 
-    def test_skips_already_categorized_rows(self):
+    def test_skips_manual_override_rows(self):
+        """Rows with is_manual_override=1 must never be overwritten by auto-categorization."""
         conn = make_temp_db()
         insert_user(conn, "u_skip")
-        cat_id = insert_category(conn, "Shopping", "expense")
-        insert_txn(conn, "u_skip", "FLIPKART", 999, "debit", cat_id=cat_id, fp_suffix="fl1")
+        shopping_id = insert_category(conn, "Shopping", "expense")
+        # Insert a FLIPKART transaction that the user manually set to Shopping
+        insert_txn(conn, "u_skip", "FLIPKART ORDER", 999, "debit",
+                   cat_id=shopping_id, fp_suffix="fl1", is_manual_override=1)
 
         result = apply_categories_to_db(conn, user_id="u_skip")
-        # Already has category_id → should be skipped
-        assert result["updated"] == 0
+        # is_manual_override=1 → must be skipped, NOT updated
         assert result["skipped_manual"] == 1
+        assert result["updated"] == 0
+
+        # Category must remain Shopping (not re-categorized)
+        row = conn.execute(
+            "SELECT c.name FROM transactions t "
+            "JOIN categories c ON t.category_id=c.category_id "
+            "WHERE t.user_id='u_skip'"
+        ).fetchone()
+        assert row["name"] == "Shopping"
+        conn.close()
+
+    def test_recategorizes_auto_assigned_rows(self):
+        """Rows with is_manual_override=0 (auto-assigned) ARE re-evaluated when rules change."""
+        conn = make_temp_db()
+        insert_user(conn, "u_recat")
+        # Insert a SWIGGY transaction that was previously wrongly auto-categorized as Shopping
+        shopping_id = insert_category(conn, "Shopping", "expense")
+        insert_txn(conn, "u_recat", "SWIGGY ORDER", 350, "debit",
+                   cat_id=shopping_id, fp_suffix="sw1", is_manual_override=0)
+
+        result = apply_categories_to_db(conn, user_id="u_recat")
+        # is_manual_override=0 → must be re-evaluated and corrected
+        assert result["updated"] == 1
+        assert result["skipped_manual"] == 0
+
+        # Category must now be Food & Dining (correct per rules)
+        row = conn.execute(
+            "SELECT c.name FROM transactions t "
+            "JOIN categories c ON t.category_id=c.category_id "
+            "WHERE t.user_id='u_recat'"
+        ).fetchone()
+        assert row["name"] == "Food & Dining"
         conn.close()

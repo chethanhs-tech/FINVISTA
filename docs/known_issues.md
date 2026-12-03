@@ -1,6 +1,6 @@
 # FINVISTA — Known Issues
 
-**Last Updated:** Phase 5 — Final Release (December 2026)
+**Last Updated:** Stage 1 Bugfix (December 2026)
 
 ---
 
@@ -47,17 +47,79 @@
 ---
 
 ### KI-004 — IMPS/P2A person transfers still appear in anomaly list
-**Severity:** Low  
-**Phase discovered:** Phase 3  
-**Status:** Expected behavior — documented
+**Severity:** Low
+**Phase discovered:** Phase 3
+**Status:** ✅ CONFIRMED CORRECT — Stage 1 audit verified
 
-**Description:** `IMPS/P2A/971434/Vikas Jain` and similar P2P transfers appear in anomaly results when unusually large (e.g., ₹2,511). These are categorized as "Transfers" (category_type='transfer') but the anomaly SQL query filters on `category_type IN ('expense', 'other')`. On re-inspection: some P2P transfers may have incorrect category_type due to NULL category for Transfers category.
+**Description:** Verified in Stage 1 audit: the Transfers category has `category_type='transfer'` in the seed table, and all anomaly queries filter on `category_type IN ('expense', 'other')`. IMPS/P2A transfers are correctly excluded from anomaly detection. The original concern is resolved — no action needed.
 
-**Investigation needed:** Verify that all Transfers category entries have `category_type='transfer'` in the categories seed table.
+---
+
+### KI-005 — 7 of 18 categories have zero transactions in synthetic dataset
+**Severity:** Low / Documentation
+**Phase discovered:** Stage 1 Audit
+**Status:** Accepted — documented
+
+**Description:** The following 7 categories exist in the DB schema and have working categorization rules, but no transactions in the synthetic demo dataset exercise them: Healthcare, Education, Entertainment, Travel, Refunds, Cash Withdrawals, Other.
+
+**Analysis:** The synthetic dataset (`synthetic_12_month_statement.csv`) represents a typical young urban professional's expenses and does not include medical, educational, travel, or cash-withdrawal transactions. The categorizer rules are correct and would categorize real transactions accurately.
+
+**Mitigation:** Documentation updated to state "11 of 18 categories exercised by demo data."
+
+---
+
+### KI-006 — No `ON DELETE CASCADE` on FK relationships
+**Severity:** Medium
+**Phase discovered:** Stage 1 Audit
+**Status:** Mitigated — open for future schema migration
+
+**Description:** `anomaly_results` and `category_corrections` reference `transactions(transaction_id)` via FK without `ON DELETE CASCADE`. With FK enforcement on, deletion order matters. The Data Management page was fixed (BUG-003) to delete child tables first. However, adding `ON DELETE CASCADE` to the DDL is cleaner and would eliminate reliance on correct delete ordering.
+
+**Workaround:** Page 7 deletion flow deletes all child tables before `transactions` in a single atomic transaction (fixed in BUG-003).
+
+**To fix properly:** Requires a schema migration (rename-create-copy-drop pattern for `anomaly_results` and `category_corrections`).
+
+---
+
+### KI-007 — No dashboard page import tests
+**Severity:** Medium
+**Phase discovered:** Stage 1 Audit
+**Status:** Open
+
+**Description:** All 259 (now 284) tests cover backend modules only. No tests import or render any Streamlit page. The fresh-DB crash scenario (BUG-001) would have been caught by a simple page-import test.
+
+**To fix:** Add `tests/test_phase4_dashboard.py` with page-import tests that do not require a running Streamlit server.
 
 ---
 
 ## RESOLVED ISSUES
+
+### KI-R04 — BUG-001: `is_manual_override` missing from DDL (RESOLVED Stage 1)
+**Phase:** Stage 1 bugfix
+**Root cause:** Column added via ALTER TABLE in `manual_correction.py` only; not in canonical `_DDL_TRANSACTIONS`.
+**Fix:** Column added to DDL + migration block in `initialize_database()`.
+**Result:** Fresh DB has column immediately; existing DB migrated automatically.
+
+### KI-R05 — BUG-003: Data deletion missing `category_corrections` cleanup (RESOLVED Stage 1)
+**Phase:** Stage 1 bugfix
+**Root cause:** `category_corrections` DELETE omitted from deletion flow in Page 7.
+**Fix:** Added `DELETE FROM category_corrections` before `DELETE FROM transactions`; wrapped in single atomic `with conn:` block.
+
+### KI-R06 — BUG-004: Recurring detection over-flagged all merchant transactions (RESOLVED Stage 1)
+**Phase:** Stage 1 bugfix
+**Root cause:** `is_recurring=1` set on ALL transactions from recurring merchants, not just subscription-tier ones.
+**Fix:** Per-merchant loop selects minimum-amount transaction per month as subscription proxy; only those receive `is_recurring=1`.
+**Result:** Large variable orders (e.g., ₹800 Domino's) now detectable by anomaly detection.
+
+### KI-R07 — BUG-005: `apply_categories_to_db` skipped all pre-categorized rows (RESOLVED Stage 1)
+**Phase:** Stage 1 bugfix
+**Root cause:** Skip condition was `category_id IS NOT NULL` instead of `is_manual_override = 1`.
+**Fix:** Condition corrected to `is_manual_override`; auto-assigned rows now re-evaluated when rules change.
+
+### KI-R08 — BUG-009: No server-side file upload size enforcement (RESOLVED Stage 1)
+**Phase:** Stage 1 bugfix
+**Root cause:** "Max 50 MB" was a UI hint only; no programmatic check existed.
+**Fix:** Added `_MAX_UPLOAD_BYTES = 50 * 1024 * 1024` guard and extension whitelist check in Page 7.
 
 ### KI-R01 — 325 transactions categorized as "Other" (9.7%)
 **Phase:** Phase 3  

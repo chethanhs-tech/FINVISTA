@@ -322,15 +322,24 @@ def categorize_batch(rows: list) -> list:
 
 def apply_categories_to_db(conn, user_id: Optional[str] = None) -> dict:
     """
-    Categorize all transactions in the database that have no category_id.
+    Categorize transactions in the database using the rule engine.
     If user_id is provided, only process that user's transactions.
+
+    Skip logic (BUG-005 fix):
+    - Transactions where is_manual_override = 1 are ALWAYS skipped — the user
+      explicitly set the category and their choice must be preserved.
+    - Transactions where is_manual_override = 0 but category_id is already set
+      ARE re-categorized so that updated rules can take effect on existing data.
+      This is the key correction from the previous implementation which skipped
+      all already-categorized transactions regardless of override status.
 
     Returns {'updated': int, 'skipped_manual': int, 'other_count': int}
     """
     if user_id:
         rows = conn.execute(
             """SELECT transaction_id, description_raw, merchant_name,
-                      transaction_type, payment_method, category_id
+                      transaction_type, payment_method, category_id,
+                      is_manual_override
                FROM transactions
                WHERE user_id = ?""",
             (user_id,),
@@ -338,7 +347,8 @@ def apply_categories_to_db(conn, user_id: Optional[str] = None) -> dict:
     else:
         rows = conn.execute(
             """SELECT transaction_id, description_raw, merchant_name,
-                      transaction_type, payment_method, category_id
+                      transaction_type, payment_method, category_id,
+                      is_manual_override
                FROM transactions"""
         ).fetchall()
 
@@ -355,11 +365,11 @@ def apply_categories_to_db(conn, user_id: Optional[str] = None) -> dict:
     with conn:
         for row in rows:
             txn_id = row["transaction_id"]
-            existing_cat_id = row["category_id"]
 
-            # Skip if already manually set (we'll add an is_manual_override column check)
-            # For now: skip if category_id already set (preserve existing assignments)
-            if existing_cat_id is not None:
+            # Skip only if the user has manually overridden the category.
+            # Auto-categorized rows (is_manual_override=0) are always re-evaluated
+            # so rule updates propagate to existing transactions.
+            if row["is_manual_override"]:
                 skipped_manual += 1
                 continue
 

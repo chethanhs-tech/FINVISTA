@@ -61,9 +61,30 @@ with tab_upload:
         help="Max 50 MB. Must contain at least Date and Amount columns.",
     )
 
+    _MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB hard limit (BUG-009 fix)
+
     if uploaded_file is not None:
         file_bytes = uploaded_file.read()
         file_name  = uploaded_file.name
+
+        # ── File size enforcement (BUG-009) ────────────────────────────────
+        if len(file_bytes) > _MAX_UPLOAD_BYTES:
+            size_mb = len(file_bytes) / (1024 * 1024)
+            st.error(
+                f"File is too large ({size_mb:.1f} MB). "
+                f"Maximum allowed size is 50 MB. "
+                f"Please split the file into smaller batches and re-upload."
+            )
+            st.stop()
+
+        # ── File extension validation ───────────────────────────────────────
+        _ext = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
+        if _ext not in {"csv", "xlsx", "xls"}:
+            st.error(
+                f"Unsupported file type '.{_ext}'. "
+                f"Only CSV (.csv) and Excel (.xlsx, .xls) files are accepted."
+            )
+            st.stop()
 
         # ── Preview ────────────────────────────────────────────────────────
         try:
@@ -281,17 +302,39 @@ with tab_delete:
     txn_count_del = conn.execute(
         "SELECT COUNT(*) FROM transactions WHERE user_id=?", (del_user,)
     ).fetchone()[0]
-    st.info(f"User **{del_user}** has **{txn_count_del:,}** transactions in the database.")
+    anom_count_del = conn.execute(
+        "SELECT COUNT(*) FROM anomaly_results WHERE user_id=?", (del_user,)
+    ).fetchone()[0]
+    rec_count_del = conn.execute(
+        "SELECT COUNT(*) FROM recurring_payments WHERE user_id=?", (del_user,)
+    ).fetchone()[0]
+    corr_count_del = conn.execute(
+        "SELECT COUNT(*) FROM category_corrections WHERE user_id=?", (del_user,)
+    ).fetchone()[0]
+    st.info(
+        f"User **{del_user}** has **{txn_count_del:,}** transactions, "
+        f"**{anom_count_del}** anomaly records, "
+        f"**{rec_count_del}** recurring groups and "
+        f"**{corr_count_del}** manual corrections in the database."
+    )
 
     confirm_text = st.text_input(f"Type `DELETE {del_user}` to confirm")
     if st.button("🗑️ Delete All Transactions for This User", type="primary"):
         if confirm_text == f"DELETE {del_user}":
-            with conn:
-                conn.execute("DELETE FROM anomaly_results WHERE user_id=?", (del_user,))
-                conn.execute("DELETE FROM recurring_payments WHERE user_id=?", (del_user,))
-                conn.execute("DELETE FROM transactions WHERE user_id=?", (del_user,))
-            st.success(f"All transactions for **{del_user}** have been deleted.")
-            st.cache_resource.clear()
-            st.rerun()
+            # BUG-003 fix: delete all child-table rows atomically before transactions.
+            # Order matters: anomaly_results and category_corrections reference
+            # transactions(transaction_id) via FK — they must be removed first.
+            # All deletes run inside a single transaction for atomicity.
+            try:
+                with conn:
+                    conn.execute("DELETE FROM anomaly_results WHERE user_id=?", (del_user,))
+                    conn.execute("DELETE FROM recurring_payments WHERE user_id=?", (del_user,))
+                    conn.execute("DELETE FROM category_corrections WHERE user_id=?", (del_user,))
+                    conn.execute("DELETE FROM transactions WHERE user_id=?", (del_user,))
+                st.success(f"All data for **{del_user}** has been deleted.")
+                st.cache_resource.clear()
+                st.rerun()
+            except Exception as _del_err:
+                st.error(f"Deletion failed — no data was changed: {_del_err}")
         else:
             st.error("Confirmation text does not match. No data deleted.")
