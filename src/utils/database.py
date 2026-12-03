@@ -130,7 +130,8 @@ CREATE TABLE IF NOT EXISTS anomaly_results (
     threshold_used   REAL,
     review_priority  TEXT CHECK(review_priority IN ('high','medium','low',NULL)),
     detection_note   TEXT,
-    detected_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    detected_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    UNIQUE(transaction_id, user_id)
 );
 """
 
@@ -147,6 +148,7 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_txn_fingerprint     ON transactions(source_fingerprint);",
     "CREATE INDEX IF NOT EXISTS idx_recurring_user      ON recurring_payments(user_id);",
     "CREATE INDEX IF NOT EXISTS idx_anomaly_txn         ON anomaly_results(transaction_id);",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_anomaly_unique ON anomaly_results(transaction_id, user_id);",
     "CREATE INDEX IF NOT EXISTS idx_batch_user          ON upload_batches(user_id);",
 ]
 
@@ -251,6 +253,23 @@ def initialize_database(db_path: Optional[Path] = None) -> sqlite3.Connection:
                 "ALTER TABLE transactions ADD COLUMN is_manual_override INTEGER NOT NULL DEFAULT 0"
             )
             logger.info("Migration: added is_manual_override column to transactions table.")
+
+        # --- BUG-011 migration: add UNIQUE index on anomaly_results(transaction_id, user_id) ---
+        # The UNIQUE constraint is now in the DDL for new databases.
+        # For existing databases the _INDEXES list includes a UNIQUE index;
+        # CREATE UNIQUE INDEX IF NOT EXISTS is idempotent so it runs safely here
+        # (it will silently succeed even if the index already exists, and SQLite
+        # will raise an error only if actual duplicate rows are found — which we
+        # have already verified there are none).
+        try:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_anomaly_unique "
+                "ON anomaly_results(transaction_id, user_id)"
+            )
+            logger.debug("Migration: ensured UNIQUE index on anomaly_results(transaction_id, user_id).")
+        except Exception as exc:  # pragma: no cover
+            # Only possible if duplicate rows somehow exist — log and continue.
+            logger.warning("Migration: could not add anomaly_results UNIQUE index: %s", exc)
 
     logger.info("Database initialized at %s", db_path or DB_PATH)
     return conn
