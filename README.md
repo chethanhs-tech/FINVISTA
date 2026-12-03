@@ -26,7 +26,7 @@ FINVISTA is a complete end-to-end financial analytics application that:
 | Flexible column mapping | ✅ Complete |
 | 18-category rule-based classification | ✅ Complete |
 | Manual category correction | ✅ Complete |
-| SQLite database with 8 tables | ✅ Complete |
+| SQLite database with 9 tables | ✅ Complete |
 | SHA-256 source-aware deduplication | ✅ Complete |
 | Financial overview (income/expenses/savings) | ✅ Complete |
 | Monthly trends and MoM comparison | ✅ Complete |
@@ -104,9 +104,11 @@ FINVISTA/
 │   └── finvista.db         — SQLite database (gitignored)
 │
 ├── tests/
-│   ├── test_phase1.py      — 88 ingestion/DB tests
-│   ├── test_phase2.py      — 88 analytics/detection tests
-│   └── test_phase3.py      — 83 hardening/edge-case tests
+│   ├── test_phase1.py           — 88 ingestion/DB tests
+│   ├── test_phase2.py           — 88 analytics/detection tests
+│   ├── test_phase3.py           — 85 hardening/edge-case tests
+│   ├── test_stage1_bugfixes.py  — 23 Stage 1 regression tests
+│   └── test_stabilization.py   — 31 stabilization regression tests
 │
 ├── docs/                   — Project documentation
 └── assets/
@@ -147,14 +149,16 @@ pip install streamlit plotly pandas numpy scipy openpyxl pytest
 
 ```bash
 # From inside the FINVISTA directory:
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 **Windows (PowerShell):**
 ```powershell
 cd C:\path\to\FINVISTA
-streamlit run app.py
+python -m streamlit run app.py
 ```
+
+> **Note:** `python -m streamlit run app.py` is recommended over `streamlit run app.py` because it uses the Python interpreter from the current environment and avoids PATH issues, particularly on Windows.
 
 The app opens automatically at **http://localhost:8501**. The first run initialises the SQLite database and loads the synthetic sample dataset if the database is empty.
 
