@@ -1,8 +1,8 @@
 # FINVISTA — Project Master Status
 
-**Last Updated:** Phase 5 — FINAL RELEASE
-**Overall Status:** ✅ COMPLETE — All Phases 0–5 Done
-**Test Status:** 259/259 passing (88 Phase 1 + 88 Phase 2 + 83 Phase 3)
+**Last Updated:** v1.1.1 — Final Verification Complete (December 2026)
+**Overall Status:** ✅ COMPLETE — Ready for Local/College Demonstration
+**Test Status:** 333/333 passing (`test_phase1`: 88, `test_phase2`: 88, `test_phase3`: 84, `test_stage1_bugfixes`: 24, `test_stabilization`: 49)
 
 ---
 
@@ -50,13 +50,15 @@
 | user_002 | 19 | 459 | 4.1% |
 | user_003 | 205 | 2,333 | 8.8% |
 
-## Recurring Payments
+## Recurring Payments (Production DB Baseline)
 
 | User | Groups | Transactions flagged |
 |------|--------|---------------------|
-| user_001 | 10 | 111 |
-| user_002 | 10 | 111 |
-| user_003 | 12 | 1,107 |
+| user_001 | 13 | 111 |
+| user_002 | 13 | 111 |
+| user_003 | 17 | 1,107 |
+
+*(Total in production DB: 43 recurring groups.)*
 
 ---
 
@@ -67,9 +69,10 @@
 | Phase 0: Workspace + Dataset Audit | ✅ COMPLETE | — |
 | Phase 1: Ingestion + Database | ✅ COMPLETE | 88/88 |
 | Phase 2: Analytics Engine | ✅ COMPLETE | 88/88 |
-| Phase 3: Validation + Hardening | ✅ COMPLETE | 83/83 |
-| Phase 4: Streamlit Dashboard | ✅ COMPLETE | 259/259 |
-| Phase 5: Docs + Final Report | ✅ COMPLETE | 259/259 |
+| Phase 3: Validation + Hardening | ✅ COMPLETE | 84/84 |
+| Phase 4: Streamlit Dashboard | ✅ COMPLETE | 260/260 |
+| Phase 5: Docs + Stage 1 Bugfixes | ✅ COMPLETE | 284/284 |
+| Final Verification & Browser QA (v1.1.1) | ✅ COMPLETE | 333/333 |
 
 ---
 
@@ -84,12 +87,12 @@
 | Anomaly Insights | pages/5_Anomaly_Insights.py | ✅ Built |
 | Multi-User Insights | pages/6_MultiUser_Insights.py | ✅ Built |
 | Data Management | pages/7_Data_Management.py | ✅ Built |
-| Theme | assets/style.css | ✅ Dark navy FINVISTA |
-| Entry point | app.py | ✅ Verified — HTTP 200 |
+| Theme | `.streamlit/config.toml` + `assets/style.css` | ✅ Dark navy FINVISTA (`base="dark"`) |
+| Entry point | `app.py` | ✅ Browser-verified across all 7 pages |
 
-## Known Issues (Phase 5 — Final)
+## Known Issues & Remaining Limitations
 
-None critical. All active issues are accepted or by-design. See `docs/known_issues.md` for full list.
+None critical or functional. See `docs/known_issues.md` and `docs/remaining_issues.md`.
 
 ## Database Location
 

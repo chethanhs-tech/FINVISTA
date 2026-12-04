@@ -106,9 +106,9 @@ FINVISTA/
 ├── tests/
 │   ├── test_phase1.py           — 88 ingestion/DB tests
 │   ├── test_phase2.py           — 88 analytics/detection tests
-│   ├── test_phase3.py           — 85 hardening/edge-case tests
-│   ├── test_stage1_bugfixes.py  — 23 Stage 1 regression tests
-│   └── test_stabilization.py   — 31 stabilization regression tests
+│   ├── test_phase3.py           — 84 hardening/edge-case tests
+│   ├── test_stage1_bugfixes.py  — 24 Stage 1 regression tests
+│   └── test_stabilization.py    — 49 stabilization & final QA regression tests
 │
 ├── docs/                   — Project documentation
 └── assets/
@@ -149,7 +149,7 @@ pip install streamlit plotly pandas numpy scipy openpyxl pytest
 
 ```bash
 # From inside the FINVISTA directory:
-python -m streamlit run app.py
+python3 -m streamlit run app.py
 ```
 
 **Windows (PowerShell):**
@@ -158,9 +158,9 @@ cd C:\path\to\FINVISTA
 python -m streamlit run app.py
 ```
 
-> **Note:** `python -m streamlit run app.py` is recommended over `streamlit run app.py` because it uses the Python interpreter from the current environment and avoids PATH issues, particularly on Windows.
+> **Note:** `python -m streamlit run app.py` is recommended over `streamlit run app.py` because it uses the Python interpreter from the current virtual environment and avoids PATH issues, particularly on Windows.
 
-The app opens automatically at **http://localhost:8501**. The first run initialises the SQLite database and loads the synthetic sample dataset if the database is empty.
+The app opens automatically at **http://localhost:8501**. The sidebar shows all 7 pages — click any page to navigate directly.
 
 ---
 
@@ -171,7 +171,7 @@ cd FINVISTA
 python -m pytest tests/ -v
 ```
 
-Expected output: **259 passed**
+Expected output: **333 passed**
 
 ---
 
@@ -256,8 +256,10 @@ Anomalies are labelled High/Medium/Low priority and can be acknowledged by the u
 |-----------|-------|--------|
 | test_phase1.py | 88 | ✅ All pass |
 | test_phase2.py | 88 | ✅ All pass |
-| test_phase3.py | 83 | ✅ All pass |
-| **Total** | **259** | **✅ All pass** |
+| test_phase3.py | 84 | ✅ All pass |
+| test_stage1_bugfixes.py | 24 | ✅ All pass |
+| test_stabilization.py | 49 | ✅ All pass |
+| **Total** | **333** | **✅ All pass** |
 
 Financial calculations verified manually (e.g., user_001: 12 × ₹35,000 = ₹4,20,000 income ✅).
 
@@ -290,8 +292,29 @@ Financial calculations verified manually (e.g., user_001: 12 × ₹35,000 = ₹4
 
 | User ID | Source File | Transactions | Period |
 |---------|-------------|-------------|--------|
-| user_001 | bank_a_user_001.csv | 471 | Oct–Dec 2025 |
-| user_002 | bank_b_user_001.csv | 471 | Oct–Dec 2025 |
+| user_001 | bank_a_user_001.csv | 471 | Oct 2025 – Sep 2026 |
+| user_002 | bank_b_user_001.csv | 471 | Oct 2025 – Sep 2026 |
 | user_003 | synthetic_12_month_statement.csv | 2,393 | Oct 2025 – Sep 2026 |
 
 All demo users are **synthetic** — no real personal data.
+
+---
+
+## Release History
+
+| Tag | Description |
+|-----|-------------|
+| v1.0 | Phase 5 Final Release — 7-page dashboard complete, 259 tests |
+| v1.1.0 | Stage 1 bugfixes — BUG-001/003/004/005/009 resolved, 315 tests |
+| v1.1.1 | Final QA — README corrections, production DB cleanup, 315 tests |
+| **latest** | **Stabilization — navigation fix (Streamlit 1.45 compatibility), 333 tests** |
+
+---
+
+## Current Status
+
+- **Version:** v1.1.1 (latest commit on `main`)
+- **Tests:** 333 / 333 passing
+- **Database:** 3,335 synthetic transactions, `integrity_check = ok`
+- **Navigation:** Uses `st.navigation()` with `expanded=True` for Streamlit 1.45+ compatibility
+- **Demo-ready:** ✅ All 7 pages load and navigate correctly

@@ -1,6 +1,6 @@
 # FINVISTA — Demo Walkthrough
 
-**Version:** Phase 5 — Final Release  
+**Version:** v1.1.1 — Final Verified Release  
 **Date:** December 2026  
 **Platform:** macOS / Windows 10 / Windows 11  
 **Python:** 3.9+ (tested on 3.9.6 and 3.13)
@@ -45,12 +45,12 @@ pip install -r requirements.txt
 The `requirements.txt` includes:
 
 ```
-streamlit==1.45.1
-plotly==5.24.1
 pandas>=2.0
-numpy>=1.26
-scipy>=1.13
+numpy>=1.24
 openpyxl>=3.1
+streamlit>=1.40
+plotly>=5.20
+scipy>=1.11
 pytest>=8.0
 ```
 
@@ -90,7 +90,11 @@ Expected output: `3335 transactions in database`
 From inside the `FINVISTA/` directory:
 
 ```bash
-python -m streamlit run app.py
+# Default (uses database/finvista.db):
+python3 -m streamlit run app.py
+
+# Recommended for live demos (uses disposable copy, keeps production DB untouched):
+FINVISTA_DB_PATH=/tmp/finvista_demo.db python3 -m streamlit run app.py
 ```
 
 > **Windows users:** Use `python` (not `python3`) unless you have explicitly aliased it.
@@ -112,8 +116,8 @@ The sidebar displays an **Active Profile** selector. Three demo users are availa
 | User ID | Dataset | Transactions | Period |
 |---------|---------|-------------|--------|
 | **user_003** | synthetic_12_month_statement.csv | 2,393 | Oct 2025 – Sep 2026 (12 months) |
-| **user_001** | bank_a_user_001.csv | 471 | Oct – Dec 2025 (3 months) |
-| **user_002** | bank_b_user_001.csv | 471 | Oct – Dec 2025 (3 months) |
+| **user_001** | bank_a_user_001.csv | 471 | Oct 2025 – Sep 2026 (12 months) |
+| **user_002** | bank_b_user_001.csv | 471 | Oct 2025 – Sep 2026 (12 months) |
 
 **For the richest demo experience, select `user_003` first** — it has 12 months of data and 205 anomalies detected.
 
@@ -170,10 +174,10 @@ Navigate to **🔍 Transaction Explorer**.
 3. **Category filter:** Select `Transportation` to see all Uber/Ola/auto payments
 4. **Payment method filter:** Filter by UPI only
 5. **Sorting:** Click column headers to sort by amount or date
-6. **Manual category correction:** Select a row, choose a new category from the dropdown, and click **Save Correction**
+6. **Manual category correction:** Enter a Transaction ID, choose a new category, and click **Apply Correction**
    - The correction is persisted to `category_corrections` table in SQLite
    - The transaction's `is_manual_override` flag is set to `1`
-7. **CSV Export:** Click the **Download CSV** button to export filtered transactions
+7. **CSV Export:** Click the **⬇️ Download filtered transactions as CSV** button to export filtered transactions
 
 ---
 
@@ -212,7 +216,7 @@ Navigate to **⚠️ Anomaly Insights**.
    - Review priority badge
 4. **Acknowledge button:** Click to mark a transaction as reviewed
    - Sets `is_anomaly=0` on the transaction
-   - Preserves the audit record in `anomaly_results` table
+   - Removes the acknowledged row from `anomaly_results` and refreshes the list immediately
 
 **Key point:** High anomaly rate (~8.8% for `user_003`) is intentional — it reflects real seasonal variation in bills and dining spend. The UI labels them "transactions requiring review", not fraud.
 
@@ -267,10 +271,12 @@ python -m pytest tests/ -v
 Expected output:
 
 ```
-test_phase1.py::  88 passed
-test_phase2.py::  88 passed
-test_phase3.py::  83 passed
-=========================== 259 passed in X.XXs ===========================
+test_phase1.py::           88 passed
+test_phase2.py::           88 passed
+test_phase3.py::           84 passed
+test_stage1_bugfixes.py::  24 passed
+test_stabilization.py::    49 passed
+=========================== 333 passed in X.XXs ===========================
 ```
 
 ---
@@ -309,7 +315,7 @@ FINVISTA/
 │   └── detection/              ← Recurring + anomaly detection
 ├── database/finvista.db        ← Production SQLite database
 ├── data/sample/                ← Synthetic demo CSV files
-├── tests/                      ← 259 pytest tests
+├── tests/                      ← 333 pytest tests
 └── docs/                       ← Project documentation
 ```
 

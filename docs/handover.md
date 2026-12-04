@@ -1,8 +1,8 @@
 # FINVISTA — Handover Document
 
-**Last Updated:** Phase 5 — FINAL RELEASE (December 2026)
-**Status:** ✅ ALL PHASES COMPLETE
-**Test Status:** 259/259 passing
+**Last Updated:** v1.1.1 — Final Verification Complete (December 2026)
+**Status:** ✅ COMPLETE — READY FOR LOCAL/COLLEGE DEMONSTRATION
+**Test Status:** 333/333 passing
 
 ---
 
@@ -25,9 +25,9 @@ CSV/XLSX files → Ingestion → Column mapping → Validation → Cleaning → 
 
 ## 2. Current Completed Phase
 
-**Phase 5: Final Documentation & Release — COMPLETE**
+**v1.1.1: Final Verification, Browser QA & College Demo Preparation — COMPLETE**
 
-All phases (0–5) are complete. No further development phases are planned.
+All phases, stabilization bug fixes (BUG-001..013), and final QA fixes (BUG-014..017) are complete. Live Chromium browser testing verified all 7 pages, 53 distinct control groups (including Show/hide columns, Sidebar collapse/expand, and CSV browser downloads), and a full 12-step demonstration workflow.
 
 ---
 
@@ -53,7 +53,7 @@ All phases (0–5) are complete. No further development phases are planned.
 
 ### Complete Module Map (all phases)
 ```
-src/utils/database.py          — SQLite schema, 8 tables, CRUD helpers
+src/utils/database.py          — SQLite schema, 9 tables, CRUD helpers, get_db_path()
 src/utils/ui_helpers.py        — Dashboard UI utilities
 src/ingestion/column_mapper.py — Bank A/B/C format detection
 src/ingestion/loader.py        — CSV/XLSX loading
@@ -81,7 +81,7 @@ src/detection/anomaly.py       — IQR + Z-score anomaly detection
 | 18-category classification (0 Other) | ✅ VERIFIED | 259 tests, DB state |
 | Manual category correction | ✅ VERIFIED | 88 tests |
 | Financial analytics (hand-verified) | ✅ VERIFIED | 88 tests + SQL audit |
-| Recurring detection (10–12 groups/user) | ✅ VERIFIED | 88 tests + DB state |
+| Recurring detection (43 groups total: 13/13/17) | ✅ VERIFIED | 88 tests + DB state |
 | Anomaly detection (IQR + Z-score) | ✅ VERIFIED | 83 tests + DB state |
 | Multi-user isolation | ✅ VERIFIED | 83 tests, 0 contamination |
 | Merchant name coverage (89.6%) | ✅ VERIFIED | DB query — 346 NULL = P2P only |
@@ -95,13 +95,15 @@ src/detection/anomaly.py       — IQR + Z-score anomaly detection
 ## 5. Actual Test Results
 
 ```
-Platform: Windows 10, Python 3.13, pytest 9.2.0
+Platform: macOS (Python 3.9.6, pytest 8.4.2) & Windows 11 (Python 3.13)
 
-test_phase1.py:  88/88  PASSED
-test_phase2.py:  88/88  PASSED
-test_phase3.py:  83/83  PASSED
+test_phase1.py:          88/88  PASSED
+test_phase2.py:          88/88  PASSED
+test_phase3.py:          84/84  PASSED
+test_stage1_bugfixes.py: 24/24  PASSED
+test_stabilization.py:   49/49  PASSED
 
-TOTAL:          259/259 PASSED in 12.35s
+TOTAL:                   333/333 PASSED in 2.23s
 ```
 
 **No failures, no errors, no warnings.**
@@ -117,10 +119,11 @@ TOTAL:          259/259 PASSED in 12.35s
 | KI-003 | ✅ RESOLVED | Merchant normalizer gateway variants | Fixed in Phase 4 |
 | KI-004 | Info | Large IMPS/P2A P2P transfers appear in anomaly list — expected behavior | Documented in Anomaly page |
 
-**Additional Phase 4 notes:**
-- Dashboard has not been tested on a live Streamlit session by an end user (only startup + HTTP check). Manual browsing is needed to fully verify all 7 pages under real usage conditions.
-- The anomaly "Acknowledge" button updates `is_anomaly=0` in-session but the page requires a re-run to reflect the change in the filtered table.
-- Manual category corrections persist in the DB but require the Transaction Explorer page to be refreshed after submission.
+**Final Verification & Browser QA notes (v1.1.1):**
+- All 7 pages, Show/hide columns, Sidebar collapse/expand, and actual CSV browser downloads were verified in live headless Chromium (0 console errors, 0 page errors).
+- Clicking **Acknowledge** on Anomaly Insights sets `is_anomaly=0`, deletes the row from `anomaly_results`, and triggers `st.rerun()` so the list updates immediately.
+- Submitting **Apply Correction** on Transaction Explorer saves to `category_corrections`, sets `is_manual_override=1`, clears cached DB resources, and triggers `st.rerun()`.
+- Set `FINVISTA_DB_PATH=/path/to/disposable.db` when demonstrating or testing writes without modifying `database/finvista.db`. See `docs/remaining_issues.md` for accepted scope limitations.
 
 ---
 
@@ -133,7 +136,7 @@ TOTAL:          259/259 PASSED in 12.35s
 - ✅ README reviewed and finalized
 - ✅ Demo walkthrough document created: `reports/demo_walkthrough.md`
 - ✅ Financial figures in `docs/project_master_status.md` verified against production DB
-- ✅ Final pytest run: 259/259 passed
+- ✅ Final pytest run: 333/333 passed
 - ✅ All 15 source modules import correctly on Python 3.9.6
 - ✅ All 7 dashboard pages syntax-verified
 - ✅ Database integrity confirmed (PRAGMA integrity_check: ok, 0 FK violations)
@@ -154,7 +157,7 @@ TOTAL:          259/259 PASSED in 12.35s
 **Database contents:**
 - 3,335 transactions across 3 synthetic users
 - 11 populated categories (0 "Other")
-- 32 recurring payment groups
+- 43 recurring payment groups (13 / 13 / 17 across user_001 / 002 / 003)
 - 243 anomaly results
 - 89.6% merchant name coverage
 
@@ -167,7 +170,7 @@ See `docs/decisions.md` for DEC-001 through DEC-023. Key Phase 4 decisions:
 - **DEC-019:** Each page opens its own DB connection (no cross-page connection sharing)
 - **DEC-020:** Sidebar user selector via `st.session_state["selected_user"]`
 - **DEC-021:** Estimated next payment always labelled as an estimate, never as confirmed
-- **DEC-022:** Anomaly acknowledgement sets `is_anomaly=0` but preserves anomaly_results audit record
+- **DEC-022:** Anomaly acknowledgement sets `is_anomaly=0` and removes the acknowledged row from `anomaly_results` atomically (`with conn:`)
 - **DEC-023:** CSV export excludes internal DB fields (fingerprints, IDs)
 
 ---
@@ -215,4 +218,4 @@ To use the project:
 3. `python -m streamlit run app.py`
 4. Open `http://localhost:8501`
 
-For testing: `python -m pytest tests/ -v` → 259 passed
+For testing: `python3 -m pytest tests/ -q` → 333 passed

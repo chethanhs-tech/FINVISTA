@@ -11,7 +11,7 @@ import streamlit as st
 import plotly.graph_objects as go
 import pandas as pd
 
-from src.utils.database import initialize_database
+from src.utils.database import initialize_database, get_db_path
 from src.analytics.financial import (
     financial_overview, monthly_summary, category_spending,
     top_merchants, payment_method_distribution,
@@ -27,7 +27,7 @@ load_css()
 st.title("👤 Personal Analytics")
 
 _ROOT = Path(__file__).parent.parent
-_DB_PATH = _ROOT / "database" / "finvista.db"
+_DB_PATH = get_db_path()
 
 @st.cache_resource
 def _conn():

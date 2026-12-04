@@ -11,7 +11,7 @@ import streamlit as st
 import pandas as pd
 import io
 
-from src.utils.database import initialize_database, get_category_id
+from src.utils.database import initialize_database, get_category_id, get_db_path
 from src.categorization.manual_correction import (
     ensure_correction_schema, apply_manual_correction,
 )
@@ -23,7 +23,7 @@ load_css()
 st.title("🔍 Transaction Explorer")
 
 _ROOT = Path(__file__).parent.parent
-_DB_PATH = _ROOT / "database" / "finvista.db"
+_DB_PATH = get_db_path()
 
 @st.cache_resource
 def _conn():

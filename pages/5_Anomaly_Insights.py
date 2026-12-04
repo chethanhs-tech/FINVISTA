@@ -11,7 +11,7 @@ import streamlit as st
 import plotly.graph_objects as go
 import pandas as pd
 
-from src.utils.database import initialize_database
+from src.utils.database import initialize_database, get_db_path
 from src.detection.anomaly import detect_anomalies, get_anomalies_from_db
 from src.utils.ui_helpers import (
     load_css, fmt_inr, COLORS, empty_state, render_section_header, plotly_layout,
@@ -21,7 +21,7 @@ load_css()
 st.title("⚠️ Anomaly Insights")
 
 _ROOT = Path(__file__).parent.parent
-_DB_PATH = _ROOT / "database" / "finvista.db"
+_DB_PATH = get_db_path()
 
 @st.cache_resource
 def _conn():

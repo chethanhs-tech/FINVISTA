@@ -34,7 +34,7 @@ _ROOT = Path(__file__).parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.utils.database import initialize_database, get_connection
+from src.utils.database import initialize_database, get_connection, get_db_path
 
 # ---------------------------------------------------------------------------
 # Page configuration — MUST be first Streamlit call
@@ -52,6 +52,25 @@ st.set_page_config(
 )
 
 # ---------------------------------------------------------------------------
+# Explicit navigation — required for Streamlit 1.36+ to show sidebar pages
+# expanded=True ensures the page list is visible immediately without clicking
+# ---------------------------------------------------------------------------
+_PAGES_DIR = _ROOT / "pages"
+pg = st.navigation(
+    [
+        st.Page(str(_PAGES_DIR / "1_Executive_Overview.py"),   title="📊 Executive Overview"),
+        st.Page(str(_PAGES_DIR / "2_Personal_Analytics.py"),   title="👤 Personal Analytics"),
+        st.Page(str(_PAGES_DIR / "3_Transaction_Explorer.py"), title="🔍 Transaction Explorer"),
+        st.Page(str(_PAGES_DIR / "4_Recurring_Payments.py"),   title="🔁 Recurring Payments"),
+        st.Page(str(_PAGES_DIR / "5_Anomaly_Insights.py"),     title="⚠️ Anomaly Insights"),
+        st.Page(str(_PAGES_DIR / "6_MultiUser_Insights.py"),   title="👥 Multi-User Insights"),
+        st.Page(str(_PAGES_DIR / "7_Data_Management.py"),      title="📁 Data Management"),
+    ],
+    position="sidebar",
+    expanded=True,
+)
+
+# ---------------------------------------------------------------------------
 # Load CSS theme
 # ---------------------------------------------------------------------------
 _CSS_PATH = _ROOT / "assets" / "style.css"
@@ -61,7 +80,7 @@ if _CSS_PATH.exists():
 # ---------------------------------------------------------------------------
 # Database initialization — ensure DB exists on startup
 # ---------------------------------------------------------------------------
-_DB_PATH = _ROOT / "database" / "finvista.db"
+_DB_PATH = get_db_path()
 _DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 @st.cache_resource
@@ -150,55 +169,10 @@ with st.sidebar:
         pass
 
 # ---------------------------------------------------------------------------
-# Landing page (home)
+# Run the selected page (required when using st.navigation)
 # ---------------------------------------------------------------------------
-st.markdown(
-    """
-    <div style="padding: 32px 0 16px 0;">
-        <h1 style="color:#F3F6FC;font-size:36px;font-weight:800;margin:0;">
-            💎 FINVISTA
-        </h1>
-        <p style="color:#9AA9BF;font-size:16px;margin-top:8px;">
-            Financial Intelligence &amp; Spending Analytics Platform
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+pg.run()
 
-# Quick stats row
-try:
-    users_count  = _conn.execute("SELECT COUNT(DISTINCT user_id) FROM transactions").fetchone()[0]
-    txn_total    = _conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
-    catd_total   = _conn.execute("SELECT COUNT(*) FROM transactions WHERE category_id IS NOT NULL").fetchone()[0]
-    anomaly_tot  = _conn.execute("SELECT COUNT(*) FROM anomaly_results").fetchone()[0]
-
-    col1, col2, col3, col4 = st.columns(4)
-    with col1:
-        st.metric("Demo Users", f"{users_count}")
-    with col2:
-        st.metric("Total Transactions", f"{txn_total:,}")
-    with col3:
-        st.metric("Categorized", f"{catd_total/txn_total*100:.0f}%" if txn_total else "0%")
-    with col4:
-        st.metric("Anomalies Detected", f"{anomaly_tot}")
-except Exception as e:
-    st.info("Database initializing... refresh if this persists.")
-
-st.markdown("---")
-
-st.markdown(
-    """
-    <div style="color:#9AA9BF;font-size:13px;line-height:1.8;">
-        <strong style="color:#F3F6FC;">Navigate using the sidebar pages to:</strong><br>
-        📊 <strong>Executive Overview</strong> — Full financial summary and KPIs<br>
-        👤 <strong>Personal Analytics</strong> — Per-user spending breakdown<br>
-        🔍 <strong>Transaction Explorer</strong> — Search, filter, and edit transactions<br>
-        🔁 <strong>Recurring Payments</strong> — Detected subscriptions and regular bills<br>
-        ⚠️ <strong>Anomaly Insights</strong> — Unusual transactions flagged for review<br>
-        👥 <strong>Multi-User Insights</strong> — Compare spending across demo profiles<br>
-        📁 <strong>Data Management</strong> — Upload CSV/XLSX, view import history<br>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+# pg.run() above renders the selected page from st.navigation().
+# No additional content is needed here — the first page (Executive Overview)
+# is shown by default when the app loads.

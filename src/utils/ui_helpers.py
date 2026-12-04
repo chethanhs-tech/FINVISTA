@@ -56,7 +56,7 @@ PLOTLY_TEMPLATE = "plotly_dark"
 
 def load_css() -> None:
     """Inject FINVISTA CSS into the Streamlit app."""
-    css_path = Path(__file__).parent.parent / "assets" / "style.css"
+    css_path = Path(__file__).resolve().parent.parent.parent / "assets" / "style.css"
     if css_path.exists():
         with open(css_path) as f:
             st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
@@ -124,7 +124,7 @@ def fmt_pct(value: float) -> str:
 def plotly_layout(fig: go.Figure, title: str = "", height: int = 380) -> go.Figure:
     """Apply standard FINVISTA dark layout to a Plotly figure."""
     fig.update_layout(
-        title=dict(text=title, font=dict(color=COLORS["text_muted"], size=13)) if title else None,
+        title=dict(text=title, font=dict(color=COLORS["text_muted"], size=13)) if title else dict(text=""),
         height=height,
         paper_bgcolor=COLORS["card"],
         plot_bgcolor=COLORS["card"],

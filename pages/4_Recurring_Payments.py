@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import pandas as pd
 from datetime import date, timedelta
 
-from src.utils.database import initialize_database
+from src.utils.database import initialize_database, get_db_path
 from src.detection.recurring import detect_recurring, get_recurring_from_db
 from src.utils.ui_helpers import (
     load_css, fmt_inr, COLORS, empty_state, render_section_header, plotly_layout,
@@ -22,7 +22,7 @@ load_css()
 st.title("🔁 Recurring Payments")
 
 _ROOT = Path(__file__).parent.parent
-_DB_PATH = _ROOT / "database" / "finvista.db"
+_DB_PATH = get_db_path()
 
 @st.cache_resource
 def _conn():

@@ -1,6 +1,6 @@
 # FINVISTA Requirement Tracker
 
-Last updated: Phase 4 — COMPLETE
+Last updated: v1.1.1 — Final Verification Complete (333/333 tests passing)
 
 ---
 
@@ -28,7 +28,7 @@ Last updated: Phase 4 — COMPLETE
 | P1-C3 | Separate income from expenses | P1 | VERIFIED | src/categorization/categorizer.py | test_is_income, test_transfers_excluded_from_* | — | Phase 2 |
 | P1-C4 | Preserve unknown classifications (0 Other) | P1 | VERIFIED | src/categorization/categorizer.py | 0 Other transactions in production DB | KI-003 partial | Phase 3 |
 | P1-C5 | Manual category correction support | P1 | VERIFIED | src/categorization/manual_correction.py | test_apply_manual_correction, test_audit_trail_created | — | Phase 2 |
-| P1-D1 | SQLite database with 8 core tables | P1 | VERIFIED | src/utils/database.py | test_all_tables_created | — | 2026-12-02 |
+| P1-D1 | SQLite database with 9 core tables (incl. `category_corrections`) | P1 | VERIFIED | src/utils/database.py | test_all_tables_created, TestBug013CategoryCorrectionsSchema | — | 2026-12-03 |
 | P1-D2 | Primary keys, foreign keys, indexes | P1 | VERIFIED | src/utils/database.py | test_transactions_fk_to_users, test_indexes_created | — | 2026-12-02 |
 | P1-D3 | Parameterized SQL throughout | P1 | VERIFIED | src/utils/database.py, pipeline.py | Code review — all DML uses ? placeholders | — | 2026-12-02 |
 | P1-D4 | Source-aware deduplication fingerprints | P1 | VERIFIED | src/cleaning/deduplicator.py | test_fingerprint_deterministic, test_fingerprint_different_* | — | 2026-12-02 |
@@ -40,7 +40,7 @@ Last updated: Phase 4 — COMPLETE
 | P1-E5 | Daily/weekly/monthly spending patterns | P1 | VERIFIED | src/analytics/financial.py | test_monthly_summary_* | — | Phase 2 |
 | P1-E6 | Month-over-month comparison | P1 | VERIFIED | src/analytics/financial.py | test_monthly_summary_oct_income, test_monthly_summary_nov_expenses | — | Phase 2 |
 | P1-F1 | Recurring payment detection | P1 | VERIFIED | src/detection/recurring.py | test_netflix_detected_as_monthly, test_irregular_grocery_not_flagged | — | Phase 2 |
-| P1-F2 | Display recurring: merchant, amount, frequency, last date | P1 | VERIFIED | src/detection/recurring.py | DB: 10–12 recurring groups per user, all correct merchants | — | Phase 3 |
+| P1-F2 | Display recurring: merchant, amount, frequency, last date | P1 | VERIFIED | src/detection/recurring.py | DB: 43 recurring groups (13/13/17 across 3 users) | — | Phase 3 |
 | P1-G1 | Anomaly detection (IQR and/or Z-score) | P1 | VERIFIED | src/detection/anomaly.py | test_outlier_flagged_by_iqr, test_iqr_manual_calculation, test_zscore_manual_calculation | — | Phase 2 |
 | P1-G2 | Handle small samples, zero variance, missing values | P1 | VERIFIED | src/detection/anomaly.py | test_zero_variance_no_anomalies, test_too_few_transactions_no_anomalies, test_empty_array | — | Phase 3 |
 | P1-G3 | Display anomaly: date, merchant, amount, reason, method | P1 | VERIFIED | src/detection/anomaly.py | DB: 19/205/19 anomalies per user with full metadata | — | Phase 3 |
@@ -54,7 +54,7 @@ Last updated: Phase 4 — COMPLETE
 | P1-I5 | Anomaly Insights page | P1 | VERIFIED | pages/5_Anomaly_Insights.py | Priority KPIs, filters, flagged table, detail view, acknowledge button, histogram | — | Phase 4 |
 | P1-I6 | Multi-User Insights page | P1 | VERIFIED | pages/6_MultiUser_Insights.py | Per-user summaries, income/expense comparison, aggregate monthly trend, category comparison | — | Phase 4 |
 | P1-I7 | Data Management page (upload, mapping, history) | P1 | VERIFIED | pages/7_Data_Management.py | CSV/XLSX upload with preview+validation+import, sample loader, history, delete with confirmation | — | Phase 4 |
-| P1-I8 | FINVISTA brand: dark navy theme, blue/teal accents | P1 | VERIFIED | assets/style.css, src/utils/ui_helpers.py | Dark navy (#0B1020), blue accent (#4F8CFF), teal (#22C7B8), KPI cards, section headers | — | Phase 4 |
+| P1-I8 | FINVISTA brand: dark navy theme, blue/teal accents | P1 | VERIFIED | .streamlit/config.toml, assets/style.css, src/utils/ui_helpers.py | Dark navy (#0B1020), `[theme] base="dark"`, clean Plotly titles, live Chromium screenshots | — | 2026-12-03 |
 | P1-I9 | Empty states, loading states, error handling in UI | P1 | VERIFIED | all pages/ | empty_state() helper used on all pages; try/except blocks with st.error; spinner on uploads | — | Phase 4 |
 | P1-J1 | File type validation on upload | P1 | VERIFIED | src/ingestion/loader.py | test_unsupported_extension_raises | — | Phase 1 |
 | P1-J2 | File size limits (50 MB) | P1 | VERIFIED | src/ingestion/loader.py | MAX_FILE_SIZE_BYTES = 50 MB enforced; FileSizeError raised | — | Phase 1 |

@@ -11,7 +11,7 @@ import streamlit as st
 import pandas as pd
 import io
 
-from src.utils.database import initialize_database
+from src.utils.database import initialize_database, get_db_path
 from src.ingestion.pipeline import ingest_file, ingest_sample_dataset, ImportResult
 from src.ingestion.loader import load_file, LoadError, UnsupportedFormatError
 from src.ingestion.column_mapper import detect_format, build_column_mapping, validate_mapping
@@ -27,7 +27,7 @@ load_css()
 st.title("📁 Data Management")
 
 _ROOT = Path(__file__).parent.parent
-_DB_PATH = _ROOT / "database" / "finvista.db"
+_DB_PATH = get_db_path()
 
 @st.cache_resource
 def _conn():
@@ -140,7 +140,7 @@ with tab_upload:
                         user_id=user_id,
                         file_name=file_name,
                         db_conn=conn,
-                        source_type="csv",
+                        source_type="xlsx" if _ext in ("xlsx", "xls") else "csv",
                         is_synthetic=0,
                     )
 

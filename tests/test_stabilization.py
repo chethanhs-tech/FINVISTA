@@ -119,6 +119,14 @@ class TestBug007DashboardPageImports:
         assert "_MAX_UPLOAD_BYTES" in src
         assert "len(file_bytes) > _MAX_UPLOAD_BYTES" in src
 
+    def test_streamlit_uploader_hint_matches_50mb_limit(self):
+        """Streamlit's uploader must advertise the same 50 MB limit enforced by Page 7."""
+        config_path = os.path.join(self._ROOT, ".streamlit", "config.toml")
+        assert os.path.exists(config_path)
+        with open(config_path) as f:
+            config = f.read()
+        assert "maxUploadSize = 50" in config
+
     def test_page_7_deletion_includes_category_corrections(self):
         """Page 7 deletion block must include category_corrections DELETE."""
         full = os.path.join(self._ROOT, "pages/7_Data_Management.py")
@@ -436,3 +444,187 @@ class TestBug008AdditionalDeletion:
             "SELECT COUNT(*) FROM transactions WHERE user_id='u_del_other'"
         ).fetchone()[0] == 1, "Other user's transactions must NOT be deleted"
         conn.close()
+
+
+# ===========================================================================
+# BUG-013: category_corrections missing from initialize_database schema
+# ===========================================================================
+
+class TestBug013CategoryCorrectionsSchema:
+    """
+    Verify that initialize_database() creates the category_corrections table
+    without requiring the Transaction Explorer page to be visited first.
+
+    Root cause: category_corrections was only created by
+    ensure_correction_schema() in manual_correction.py.  Fresh databases
+    therefore lacked the table, causing:
+      - apply_manual_correction() to crash with OperationalError
+      - Page 7 (Data Management) delete flow to crash on
+        'DELETE FROM category_corrections WHERE user_id=?'
+    """
+
+    def test_fresh_db_has_category_corrections_table(self):
+        """initialize_database() must create category_corrections."""
+        conn = _fresh_db()
+        tables = [
+            r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        ]
+        assert "category_corrections" in tables, (
+            "category_corrections table missing from fresh database. "
+            "BUG-013: table must be created by initialize_database()."
+        )
+        conn.close()
+
+    def test_manual_correction_works_without_ensure_schema(self):
+        """apply_manual_correction() must succeed on a fresh DB (no ensure_correction_schema call)."""
+        from src.ingestion.pipeline import ingest_file
+        from src.categorization.categorizer import apply_categories_to_db
+        from src.categorization.manual_correction import apply_manual_correction
+
+        conn = _fresh_db()
+        import os
+        sample = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "data", "sample", "bank_a_user_001.csv"
+        )
+        result = ingest_file(
+            source=sample, user_id="u_013",
+            file_name="bank_a.csv", db_conn=conn,
+            source_type="sample", is_synthetic=1,
+        )
+        assert result.inserted_rows > 0
+        apply_categories_to_db(conn, "u_013")
+
+        txn_id = conn.execute(
+            "SELECT transaction_id FROM transactions WHERE user_id='u_013' LIMIT 1"
+        ).fetchone()[0]
+
+        ok = apply_manual_correction(conn, txn_id, "u_013", "Shopping", note="bug013")
+        assert ok, (
+            "apply_manual_correction failed on fresh DB. "
+            "BUG-013: category_corrections table must exist without ensure_correction_schema()."
+        )
+        conn.close()
+
+    def test_page7_delete_works_without_prior_page3_visit(self):
+        """Page 7 deletion pattern must not crash on a fresh DB."""
+        conn = _fresh_db()
+        # Page 7 issues: DELETE FROM category_corrections WHERE user_id=?
+        # This must not raise OperationalError on a fresh database
+        try:
+            conn.execute("DELETE FROM category_corrections WHERE user_id=?", ("u_013",))
+            conn.commit()
+        except Exception as exc:
+            raise AssertionError(
+                f"Page 7 delete flow crashed on fresh DB (BUG-013): {exc}"
+            )
+        conn.close()
+
+    def test_category_corrections_indexes_created(self):
+        """The two indexes on category_corrections must be present in a fresh DB."""
+        conn = _fresh_db()
+        indexes = [
+            r[1] for r in conn.execute(
+                "PRAGMA index_list(category_corrections)"
+            ).fetchall()
+        ]
+        assert "idx_corrections_txn" in indexes, (
+            "idx_corrections_txn missing from category_corrections"
+        )
+        assert "idx_corrections_user" in indexes, (
+            "idx_corrections_user missing from category_corrections"
+        )
+        conn.close()
+
+    def test_initialize_database_idempotent_with_corrections_table(self):
+        """Calling initialize_database() twice must not raise an error."""
+        import tempfile
+        tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmp.close()
+        from src.utils.database import initialize_database
+        conn1 = initialize_database(tmp.name)
+        conn1.close()
+        conn2 = initialize_database(tmp.name)  # second call must be safe
+        tables = [
+            r[0] for r in conn2.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        ]
+        assert "category_corrections" in tables
+        conn2.close()
+        import os
+        os.unlink(tmp.name)
+
+
+# ===========================================================================
+# BUG-014..017: Final verification bugfixes (DB path override, Plotly title,
+# dark theme / CSS path, XLSX source_type)
+# ===========================================================================
+
+class TestFinalVerificationFixes:
+    """Regression tests for defects discovered and fixed during final QA."""
+
+    _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def test_bug014_get_db_path_env_override_and_default(self, monkeypatch):
+        """get_db_path() must use FINVISTA_DB_PATH when set, else canonical DB_PATH."""
+        from src.utils.database import get_db_path, DB_PATH
+
+        monkeypatch.delenv("FINVISTA_DB_PATH", raising=False)
+        assert get_db_path() == DB_PATH
+
+        monkeypatch.setenv("FINVISTA_DB_PATH", "/tmp/disposable_finvista_test.db")
+        assert str(get_db_path()) == "/tmp/disposable_finvista_test.db"
+
+    @pytest.mark.parametrize("rel_path", [
+        "app.py",
+        "pages/1_Executive_Overview.py",
+        "pages/2_Personal_Analytics.py",
+        "pages/3_Transaction_Explorer.py",
+        "pages/4_Recurring_Payments.py",
+        "pages/5_Anomaly_Insights.py",
+        "pages/6_MultiUser_Insights.py",
+        "pages/7_Data_Management.py",
+    ])
+    def test_bug014_all_entrypoints_use_get_db_path(self, rel_path):
+        """Entry point and all 7 pages must resolve DB path via get_db_path()."""
+        full = os.path.join(self._ROOT, rel_path)
+        with open(full) as f:
+            src = f.read()
+        assert "get_db_path()" in src, f"{rel_path} does not use get_db_path()"
+
+    def test_bug015_plotly_layout_empty_title_not_none(self):
+        """plotly_layout() with empty title must set title.text='' (never None/'undefined')."""
+        import plotly.graph_objects as go
+        from src.utils.ui_helpers import plotly_layout
+
+        fig = plotly_layout(go.Figure())
+        assert fig.layout.title.text == "", (
+            f"Expected empty string title.text, got {fig.layout.title.text!r}"
+        )
+
+    def test_bug016_css_path_and_dark_theme_config(self):
+        """assets/style.css must exist and .streamlit/config.toml must configure dark theme."""
+        import inspect
+        from src.utils import ui_helpers
+
+        css_file = os.path.join(self._ROOT, "assets", "style.css")
+        assert os.path.exists(css_file)
+        src = inspect.getsource(ui_helpers.load_css)
+        assert ".parent.parent.parent" in src, "load_css() must resolve to repo root assets/"
+
+        config_path = os.path.join(self._ROOT, ".streamlit", "config.toml")
+        with open(config_path) as f:
+            cfg = f.read()
+        assert 'base = "dark"' in cfg
+        assert "maxUploadSize = 50" in cfg
+
+    def test_bug017_page7_xlsx_source_type(self):
+        """Page 7 upload handler must pass source_type='xlsx' for Excel uploads."""
+        full = os.path.join(self._ROOT, "pages", "7_Data_Management.py")
+        with open(full) as f:
+            src = f.read()
+        assert 'source_type="xlsx" if _ext in ("xlsx", "xls") else "csv"' in src
+

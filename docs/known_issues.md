@@ -1,6 +1,6 @@
 # FINVISTA — Known Issues
 
-**Last Updated:** Stage 1 Bugfix (December 2026)
+**Last Updated:** v1.1.1 Final Verification (December 2026)
 
 ---
 
@@ -81,18 +81,23 @@
 
 ---
 
-### KI-007 — No dashboard page import tests
+### KI-007 — ~~No dashboard page import tests~~ **RESOLVED in Stabilization / Final QA**
 **Severity:** Medium
 **Phase discovered:** Stage 1 Audit
-**Status:** Open
+**Status:** ✅ RESOLVED
 
-**Description:** All 259 (now 284) tests cover backend modules only. No tests import or render any Streamlit page. The fresh-DB crash scenario (BUG-001) would have been caught by a simple page-import test.
-
-**To fix:** Add `tests/test_phase4_dashboard.py` with page-import tests that do not require a running Streamlit server.
+**Resolution:** `TestBug007DashboardPageImports` in `tests/test_stabilization.py` verifies syntax and module imports across `app.py` and all 7 pages, plus full live Chromium verification of all 7 pages and 53 UI control groups. See `docs/final_verification_report.md` and `docs/remaining_issues.md`.
 
 ---
 
 ## RESOLVED ISSUES
+
+### KI-R09 — BUG-014..017: Final Verification & Browser QA Fixes (RESOLVED v1.1.1)
+- **BUG-014:** Added `get_db_path()` (`FINVISTA_DB_PATH` env override) across `src/utils/database.py`, `app.py`, and `pages/1..7.py` so testing and demonstrations run safely on disposable DBs.
+- **BUG-015:** Fixed Plotly charts rendering `"undefined"` when `title=""` by passing `dict(text="")` instead of `None` in `src/utils/ui_helpers.py`.
+- **BUG-016:** Fixed dark-on-dark `st.metric` contrast by adding `[theme] base="dark"` in `.streamlit/config.toml` and fixing `load_css()` path in `src/utils/ui_helpers.py`.
+- **BUG-017:** Fixed Excel uploads logging `source_type="csv"` in `pages/7_Data_Management.py` (`source_type="xlsx"` for `.xlsx`/`.xls`).
+- **Result:** 12 new regression tests in `TestFinalVerificationFixes`; full suite **333/333 passing**.
 
 ### KI-R04 — BUG-001: `is_manual_override` missing from DDL (RESOLVED Stage 1)
 **Phase:** Stage 1 bugfix

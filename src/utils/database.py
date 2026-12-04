@@ -22,6 +22,12 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DB_PATH = _REPO_ROOT / "database" / "finvista.db"
 
 
+def get_db_path() -> Path:
+    """Return active SQLite DB path (FINVISTA_DB_PATH env var or canonical DB_PATH)."""
+    env_override = os.environ.get("FINVISTA_DB_PATH", "").strip()
+    return Path(env_override) if env_override else DB_PATH
+
+
 # ---------------------------------------------------------------------------
 # DDL — table definitions
 # ---------------------------------------------------------------------------
@@ -135,6 +141,25 @@ CREATE TABLE IF NOT EXISTS anomaly_results (
 );
 """
 
+# BUG-013 fix: category_corrections must be part of core schema so that
+# initialize_database() alone produces a fully functional database.
+# Previously this table was only created by ensure_correction_schema() in
+# manual_correction.py, which meant fresh databases would crash on the
+# Data Management delete flow (DELETE FROM category_corrections) and on
+# any call to apply_manual_correction() before the Transaction Explorer
+# page had been visited.
+_DDL_CATEGORY_CORRECTIONS = """
+CREATE TABLE IF NOT EXISTS category_corrections (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    transaction_id  INTEGER NOT NULL REFERENCES transactions(transaction_id),
+    user_id         TEXT NOT NULL,
+    old_category_id INTEGER,
+    new_category_id INTEGER NOT NULL REFERENCES categories(category_id),
+    corrected_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    note            TEXT
+);
+"""
+
 # ---------------------------------------------------------------------------
 # Indexes
 # ---------------------------------------------------------------------------
@@ -150,6 +175,8 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_anomaly_txn         ON anomaly_results(transaction_id);",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_anomaly_unique ON anomaly_results(transaction_id, user_id);",
     "CREATE INDEX IF NOT EXISTS idx_batch_user          ON upload_batches(user_id);",
+    "CREATE INDEX IF NOT EXISTS idx_corrections_txn    ON category_corrections(transaction_id);",
+    "CREATE INDEX IF NOT EXISTS idx_corrections_user   ON category_corrections(user_id);",
 ]
 
 # ---------------------------------------------------------------------------
@@ -191,13 +218,18 @@ def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
     constraints.  This function is the single authoritative connection factory for
     the entire application.
     """
-    path = db_path or DB_PATH
+    path = db_path or get_db_path()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
+    # Defensive: tell SQLite to retry for up to 5 s before raising
+    # OperationalError("database is locked").  Python's sqlite3 module also
+    # has its own 5-second timeout parameter but busy_timeout operates at the
+    # SQLite C level and covers more lock types (including WAL write serialization).
+    conn.execute("PRAGMA busy_timeout = 5000;")
     return conn
 
 
@@ -225,6 +257,7 @@ def initialize_database(db_path: Optional[Path] = None) -> sqlite3.Connection:
             _DDL_MERCHANT_RULES,
             _DDL_RECURRING_PAYMENTS,
             _DDL_ANOMALY_RESULTS,
+            _DDL_CATEGORY_CORRECTIONS,  # BUG-013: must be in core schema
         ]:
             conn.execute(ddl)
 
@@ -271,7 +304,7 @@ def initialize_database(db_path: Optional[Path] = None) -> sqlite3.Connection:
             # Only possible if duplicate rows somehow exist — log and continue.
             logger.warning("Migration: could not add anomaly_results UNIQUE index: %s", exc)
 
-    logger.info("Database initialized at %s", db_path or DB_PATH)
+    logger.info("Database initialized at %s", db_path or get_db_path())
     return conn
 
 
