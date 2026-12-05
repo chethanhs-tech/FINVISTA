@@ -246,12 +246,24 @@ All connections use `get_connection()` with `PRAGMA foreign_keys = ON`, `PRAGMA 
 
 - **Local URL:** `http://localhost:8501`
 - **Default port:** `8501` (override with `--server.port <PORT>`)
-- **Database creation:** On first run, `initialize_database()` creates `database/finvista.db` automatically (if not already present) and initializes all 9 tables, 12 indexes, and 18 seeded categories. Sample datasets can be loaded directly from **Data Management -> Load Sample Data**.
+- **Database initialization:** On first launch after cloning, `initialize_database()` (via `ensure_working_database()`) automatically copies the included `database/finvista_demo.db` to `database/finvista.db` if `database/finvista.db` does not already exist. Subsequent launches reuse `database/finvista.db` without overwriting your local data, and `database/finvista_demo.db` remains untouched. Additional datasets can also be loaded from **Data Management -> Load Sample Data**.
 - **Disposable database mode (optional):** Set `FINVISTA_DB_PATH` to run tests or demonstrations against an isolated SQLite file without modifying `database/finvista.db`:
   ```bash
   FINVISTA_DB_PATH=/tmp/finvista_demo.db python3 -m streamlit run app.py
   ```
 - **Stopping the application:** Press `Ctrl+C` in the terminal where Streamlit is running.
+
+### Demo Database Setup & Inspection
+
+FINVISTA uses SQLite for local storage and ships a pre-populated synthetic demo database at `database/finvista_demo.db` (`3,335` transactions across `user_001`, `user_002`, and `user_003`, `43` recurring commitments, and `321` anomaly records).
+
+- **Automatic first-run setup:** Cloning the repository gives you `database/finvista_demo.db`. When you run `python3 -m streamlit run app.py` (macOS/Linux) or `python -m streamlit run app.py` (Windows), FINVISTA creates your local working database at `database/finvista.db` from `database/finvista_demo.db` on first launch and preserves `database/finvista.db` across restarts.
+- **Inspect with SQLite CLI:**
+  ```bash
+  sqlite3 database/finvista_demo.db "PRAGMA integrity_check;"
+  sqlite3 database/finvista_demo.db "SELECT user_id, COUNT(*) AS txns FROM transactions GROUP BY user_id;"
+  ```
+- **Inspect with DB Browser for SQLite:** Open [DB Browser for SQLite](https://sqlitebrowser.org/), choose **Open Database**, and select `database/finvista_demo.db` (or your local `database/finvista.db`).
 
 ---
 
@@ -292,7 +304,7 @@ No real personal financial data is stored in this repository. The external Mende
 ## Data Storage and Privacy
 
 - **Local-only execution:** FINVISTA makes zero external network or API calls; all parsing, categorization, and SQLite queries execute locally.
-- **Excluded artifacts (`.gitignore`):** `database/*.db`, `-wal`, `-shm`, `*.sqlite*`, `data/raw/`, `data/processed/`, `.venv/`, `__pycache__/`, `.pytest_cache/`, `.env*`, `.streamlit/secrets.toml`, and `.DS_Store` are excluded from version control.
+- **Excluded artifacts (`.gitignore`):** `database/*.db` (including your local `database/finvista.db`), `-wal`, `-shm`, `*.sqlite*`, `data/raw/`, `data/processed/`, `.venv/`, `__pycache__/`, `.pytest_cache/`, `.env*`, `.streamlit/secrets.toml`, and `.DS_Store` are excluded from version control; only the sanitized synthetic `database/finvista_demo.db` is tracked for first-run setup.
 - **Profile isolation vs. authentication:** All SQL queries bind `WHERE user_id = ?` and aggregate views omit raw descriptions, but the sidebar selector switches profiles without login credentials and is intended strictly for local single-user or demonstration environments.
 
 ---

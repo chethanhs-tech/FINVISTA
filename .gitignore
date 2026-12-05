@@ -2,6 +2,7 @@
 
 # SQLite database (may contain user data)
 database/*.db
+!database/finvista_demo.db
 database/*.db-shm
 database/*.db-wal
 

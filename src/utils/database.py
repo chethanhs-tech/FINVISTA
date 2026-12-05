@@ -11,6 +11,7 @@ Handles:
 
 import sqlite3
 import os
+import shutil
 import logging
 from pathlib import Path
 from typing import Optional
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 # Canonical database location — always inside FINVISTA/database/
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DB_PATH = _REPO_ROOT / "database" / "finvista.db"
+DEMO_DB_PATH = _REPO_ROOT / "database" / "finvista_demo.db"
 
 
 def get_db_path() -> Path:
@@ -233,11 +235,60 @@ def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
     return conn
 
 
-def initialize_database(db_path: Optional[Path] = None) -> sqlite3.Connection:
+def ensure_working_database(
+    db_path: Optional[Path] = None,
+    demo_path: Optional[Path] = None,
+) -> Path:
+    """
+    Ensure a local working database exists by copying the public demo database
+    on first launch when the working database is absent.
+
+    - Preserves any existing working database untouched.
+    - Copies demo_path atomically so the public demo file is never mutated.
+    - Raises FileNotFoundError with a helpful message if demo_path is missing.
+    """
+    target = Path(db_path) if db_path is not None else get_db_path()
+    if target.exists():
+        return target
+
+    seed = Path(demo_path) if demo_path is not None else DEMO_DB_PATH
+    if not seed.exists():
+        raise FileNotFoundError(
+            f"Local working database not found at '{target}' and public demo "
+            f"database is missing at '{seed}'. Ensure 'database/finvista_demo.db' "
+            f"exists in the repository (or restore your database file) before "
+            f"launching FINVISTA."
+        )
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.resolve() == seed.resolve():
+        return target
+
+    tmp_target = target.with_name(f".{target.name}.init_tmp")
+    try:
+        shutil.copy2(seed, tmp_target)
+        os.replace(tmp_target, target)
+    finally:
+        if tmp_target.exists():
+            tmp_target.unlink(missing_ok=True)
+
+    logger.info("Initialized working database at %s from %s", target, seed)
+    return target
+
+
+def initialize_database(
+    db_path: Optional[Path] = None,
+    *,
+    seed_from_demo: Optional[bool] = None,
+) -> sqlite3.Connection:
     """
     Create all tables, indexes and seed data if they don't already exist.
     Safe to call multiple times — uses CREATE IF NOT EXISTS throughout.
     Returns the open connection.
+
+    When the canonical working database (DB_PATH) does not exist yet — or when
+    seed_from_demo=True — it is initialized from database/finvista_demo.db
+    before opening so fresh clones start with the pre-populated demo data.
 
     Migration notes
     ---------------
@@ -245,6 +296,17 @@ def initialize_database(db_path: Optional[Path] = None) -> sqlite3.Connection:
       Existing databases that pre-date this change receive it via ALTER TABLE
       below, so backward compatibility is maintained without data loss.
     """
+    is_memory = db_path is not None and str(db_path) == ":memory:"
+    if not is_memory:
+        target = Path(db_path) if db_path is not None else get_db_path()
+        should_seed = (
+            (target.resolve() == DB_PATH.resolve())
+            if seed_from_demo is None
+            else bool(seed_from_demo)
+        )
+        if should_seed and not target.exists():
+            ensure_working_database(target)
+
     conn = get_connection(db_path)
     with conn:
         # Tables
